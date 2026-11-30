@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>教师版 · 需要访问密码</title>
+<style>
+  :root{--ink:#12211c;--muted:#5c7268;--line:#dbe4de;--accent:#187960;--bg:#f6f8f6}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+       background:var(--bg);color:var(--ink);padding:24px}
+  .card{width:100%;max-width:430px;background:#fff;border:1px solid var(--line);border-radius:16px;
+        padding:38px 34px 32px;box-shadow:0 18px 48px rgba(18,33,28,.08)}
+  .badge{display:inline-block;font-size:12px;letter-spacing:.08em;font-weight:700;color:var(--accent);
+         background:#e8f3ee;border-radius:999px;padding:5px 12px;margin-bottom:18px}
+  h1{font-size:23px;line-height:1.35;margin:0 0 8px}
+  p.sub{font-size:14px;line-height:1.6;color:var(--muted);margin:0 0 24px}
+  label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:8px}
+  input{width:100%;padding:13px 14px;font-size:16px;border:1px solid var(--line);border-radius:10px;
+        background:#fbfcfb;color:var(--ink);outline:none;transition:border-color .15s,box-shadow .15s}
+  input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(24,121,96,.12);background:#fff}
+  button{width:100%;margin-top:16px;padding:13px 14px;font-size:15px;font-weight:700;color:#fff;
+         background:var(--accent);border:0;border-radius:10px;cursor:pointer;transition:opacity .15s}
+  button:hover{opacity:.9}
+  button:disabled{opacity:.55;cursor:progress}
+  .msg{margin-top:14px;font-size:13.5px;min-height:20px;line-height:1.5}
+  .msg.err{color:#b3261e}
+  .msg.ok{color:var(--accent)}
+  .foot{margin-top:26px;padding-top:18px;border-top:1px solid var(--line);
+        font-size:12px;line-height:1.65;color:#8a9a92}
+</style>
+</head>
+<body>
+<main class="card">
+  <span class="badge">TEACHER EDITION</span>
+  <h1>教师版 · 需要访问密码</h1>
+  <p class="sub">本页包含参考答案与验证记录，仅限授课教师使用。<br>Teacher reference edition — authorisation required.</p>
+  <form id="form" autocomplete="off">
+    <label for="pw">访问密码 / Access password</label>
+    <input id="pw" type="password" name="password" required autofocus
+           autocomplete="current-password" spellcheck="false" inputmode="text">
+    <button id="go" type="submit">进入 / Enter</button>
+  </form>
+  <div class="msg" id="msg" role="status" aria-live="polite"></div>
+  <div class="foot">内容以加密形式存放，密码仅在本机浏览器内存中用于解密，不会发送到任何服务器。</div>
+</main>
+<script>
+(function () {
+  'use strict';
+  var NEXT = '__NEXT__';
+  var target = NEXT.slice(0, 2) === '__' ? location.pathname : NEXT;
+  var form = document.getElementById('form');
+  var pw = document.getElementById('pw');
+  var go = document.getElementById('go');
+  var msg = document.getElementById('msg');
+  var link = null;
+
+  function say(text, kind) {
+    msg.textContent = text;
+    msg.className = 'msg' + (kind ? ' ' + kind : '');
+  }
+
+  function controllerReady() {
+    return new Promise(function (resolve) {
+      if (navigator.serviceWorker.controller) return resolve(navigator.serviceWorker.controller);
+      var done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        resolve(navigator.serviceWorker.controller);
+      }
+      navigator.serviceWorker.addEventListener('controllerchange', finish, { once: true });
+      setTimeout(finish, 5000);
+    });
+  }
+
+  var boot = (async function () {
+    if (!('serviceWorker' in navigator) || !window.crypto || !crypto.subtle) {
+      say('当前浏览器不支持加密解密，请使用最新版 Chrome / Edge / Safari / Firefox。', 'err');
+      return null;
+    }
+    try {
+      if (!navigator.serviceWorker.controller) {
+        link = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+      }
+      await navigator.serviceWorker.ready;
+      return await controllerReady();
+    } catch (err) {
+      say('初始化失败，请刷新页面重试。', 'err');
+      return null;
+    }
+  })();
+
+  form.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    var value = pw.value.trim();
+    if (!value) return;
+    go.disabled = true;
+    say('正在校验…', '');
+
+    var controller = await boot;
+    if (!controller) {
+      controller = await controllerReady();
+    }
+    if (!controller) {
+      go.disabled = false;
+      say('页面尚未就绪，请刷新后重试。', 'err');
+      return;
+    }
+
+    var channel = new MessageChannel();
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      go.disabled = false;
+      say('校验超时，请刷新页面重试。', 'err');
+    }, 20000);
+
+    channel.port1.onmessage = function (reply) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (reply.data && reply.data.ok) {
+        say('验证通过，正在载入…', 'ok');
+        location.replace(target);
+      } else {
+        go.disabled = false;
+        pw.value = '';
+        pw.focus();
+        say('密码不正确，请重新输入。', 'err');
+      }
+    };
+
+    controller.postMessage({ type: 'unlock', password: value }, [channel.port2]);
+  });
+})();
+</script>
+</body>
+</html>
