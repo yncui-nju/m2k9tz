@@ -4,9 +4,9 @@
  */
 'use strict';
 
-const SALT_HEX = 'c78c5f2f09796f18661892d6726e344f';
+const SALT_HEX = '5a90c0bbe801eed3613240d0c5163a65';
 const ITERATIONS = 310000;
-const MANIFEST_NAME = "6ceb906ae6d015d153.b";
+const MANIFEST_NAME = "00fc57df0c22084fb1.b";
 
 let cryptoKey = null;      // 解锁后驻留内存，刷新丢失即回到密码页
 let index = null;          // 路径 -> {f: 密文文件名, t: MIME}
